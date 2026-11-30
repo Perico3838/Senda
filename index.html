@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Senda</title>
 <meta name="description" content="Tareas de Senda">
-<meta name="theme-color" content="#1f4e8c">
+<meta name="theme-color" content="#4d5d27">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -154,6 +154,55 @@ footer button { font: inherit; color: var(--muted); background: none; border: 0;
   .stats { gap: 20px; }
 }
 @media (prefers-reduced-motion: no-preference) { .chip, .area, .del { transition: background .15s, border-color .15s, opacity .15s; } }
+
+/* ---------- Capa visual: verde Senda y un color por curso, comisión y actividad ---------- */
+:root { --orange: #c8620a; --accent: #5b6e2e; --accent-soft: #eef2e2; --senda: #5b6e2e; }
+@media (prefers-color-scheme: dark) { :root { --orange: #f0a35e; --accent: #b7c98a; --accent-soft: #283020; } }
+
+.cc0 { --cc: #d0342c; } .cc1 { --cc: #e8710a; } .cc2 { --cc: #2e8b4a; } .cc3 { --cc: #e3b505; } .cc4 { --cc: #1f6fd1; }
+.ccg { --cc: #3a4a6b; }
+.ccm0 { --cc: #0f8a8a; } .ccm1 { --cc: #d0457f; } .ccm2 { --cc: #7d6b5d; } .ccm3 { --cc: #8a4fc7; } .ccm4 { --cc: #4a5bd1; }
+.cca0 { --cc: #5f8f1f; } .cca1 { --cc: #a0522d; }
+
+header { background: linear-gradient(135deg, #4d5d27 0%, #6b7f3a 55%, #8a9d55 100%); color: #fff;
+  padding: 24px 26px; border-radius: 16px; box-shadow: 0 8px 24px rgba(77, 93, 39, .22); align-items: center; }
+header .eyebrow { color: rgba(255, 255, 255, .78); }
+header .eyebrow .demo { color: #fff; }
+.stats { gap: 10px; flex-wrap: wrap; }
+.stat { background: rgba(255, 255, 255, .15); border-radius: 10px; padding: 10px 14px; min-width: 84px; }
+.stat b { color: #fff; }
+.stat span { color: rgba(255, 255, 255, .82); }
+.stat.warn { background: #fff; }
+.stat.warn b, .stat.warn span { color: #b4452f; }
+
+.mark, .primary { background: var(--senda); color: #fff; }
+.capture { border-top: 4px solid #6b7f3a; border-radius: 12px; }
+.capture.editing { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--cc); margin-right: 6px; flex: none; }
+.chip[aria-pressed="true"], .filters .chip[aria-pressed="true"] { background: var(--senda); border-color: var(--senda); color: #fff; }
+.chip.agentchip[aria-pressed="true"] { background: #6a4fa3; border-color: #6a4fa3; color: #fff; }
+.chip[class*="cc"] { border-color: var(--cc); }
+.chip[class*="cc"][aria-pressed="true"] { background: var(--cc); border-color: var(--cc); color: #fff; }
+.chip.cc3[aria-pressed="true"] { color: #1d2230; }
+.chip[aria-pressed="true"] .dot { background: currentColor; }
+
+section h2::before { content: ""; width: 10px; height: 10px; border-radius: 3px; background: currentColor; align-self: center; flex: none; }
+section h2 .n { padding: 2px 8px; border-radius: 999px; background: var(--line); color: var(--fg); }
+section.semana h2 { color: var(--orange); }
+section.proximas h2, section.hechas h2 { color: var(--ok); }
+
+.task, .task:last-child { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin-bottom: 8px; }
+.vencidas .task { background: var(--warn-soft); border-color: transparent; }
+.task.curso { box-shadow: inset 4px 0 0 var(--cc); padding-left: 18px; }
+.task.editing, .vencidas .task.editing { background: var(--accent-soft); }
+
+aside { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px 4px; }
+aside h3 { color: var(--accent); }
+.area[class*="cc"][aria-pressed="true"] { box-shadow: inset 3px 0 0 var(--cc); }
+@media (max-width: 480px) {
+  header { padding: 20px; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; width: 100%; gap: 8px; }
+}
 </style>
 </head>
 <body>
@@ -185,7 +234,7 @@ footer button { font: inherit; color: var(--muted); background: none; border: 0;
     <div class="opts">
       <div class="row" role="group" aria-label="Para quién">
         <span class="row-label">Para</span>
-        <button type="button" class="chip" id="p-cg" data-para="CG" data-tipo="cg" aria-pressed="false">CG</button>
+        <button type="button" class="chip ccg" id="p-cg" data-cg aria-pressed="false"><span class="dot"></span>CG</button>
         <button type="button" class="chip" id="p-sin" data-para="" data-tipo="" aria-pressed="true">Sin decidir</button>
       </div>
       <div class="row" role="group" aria-label="Cursos">
@@ -195,6 +244,10 @@ footer button { font: inherit; color: var(--muted); background: none; border: 0;
       <div class="row" role="group" aria-label="Comisiones">
         <span class="row-label">Comisiones</span>
         <span id="chips-comisiones" class="row"></span>
+      </div>
+      <div class="row" role="group" aria-label="Actividades">
+        <span class="row-label">Actividades</span>
+        <span id="chips-actividades" class="row"></span>
       </div>
       <div class="row">
         <span class="row-label">Monitor</span>
@@ -244,6 +297,8 @@ footer button { font: inherit; color: var(--muted); background: none; border: 0;
       <div class="areas" id="areas-cursos"></div>
       <h3>Comisiones</h3>
       <div class="areas" id="areas-comisiones"></div>
+      <h3>Actividades</h3>
+      <div class="areas" id="areas-actividades"></div>
       <div id="bloque-monitores" hidden>
         <h3>Monitores</h3>
         <div class="areas" id="areas-monitores"></div>
@@ -256,7 +311,7 @@ footer button { font: inherit; color: var(--muted); background: none; border: 0;
   </footer>
 </div>
 
-<script src="config.js"></script>
-<script src="app.js"></script>
+<script src="config.js?v=2"></script>
+<script src="app.js?v=2"></script>
 </body>
 </html>

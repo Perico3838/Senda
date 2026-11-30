@@ -8,6 +8,7 @@
   var DEMO = !CFG.url || !CFG.anonKey;
   var CURSOS = ['1º ESO', '2º ESO', '3º ESO', '4º ESO', '1º Bach'];
   var COMISIONES = ['Economía', 'Redes', 'Material', 'Eventos', 'Formaciones y oraciones'];
+  var ACTIVIDADES = ['Campamento', 'Convivencia'];
   var INTERVALO = 5000;
 
   var pin = leer('senda-pin') || '';
@@ -17,6 +18,7 @@
   var vista = { quien: '', hechas: false, area: '' };
   var form = formVacio();
   var borrando = null;
+  var firma = '';
 
   try { var s = JSON.parse(leer('senda-filtros') || '{}'); vista.quien = s.quien || ''; vista.hechas = !!s.hechas; } catch (e) {}
 
@@ -29,7 +31,25 @@
   var MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
   var DIAS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
   function fFecha(iso) { if (!iso) return '—'; var d = new Date(iso + 'T12:00:00'); if (isNaN(d)) return esc(iso); return DIAS[d.getDay()] + ' ' + d.getDate() + ' ' + MESES[d.getMonth()]; }
-  function formVacio() { return { id: null, para: '', tipo: '', quien: 'yo', estado: 'pendiente' }; }
+  function formVacio() { return { id: null, para: '', tipo: '', cg: false, monitor: '', quien: 'yo', estado: 'pendiente' }; }
+  function claseColor(k) {
+    var i;
+    if (k === 'CG') return ' ccg';
+    if ((i = CURSOS.indexOf(k)) >= 0) return ' cc' + i;
+    if ((i = COMISIONES.indexOf(k)) >= 0) return ' ccm' + i;
+    if ((i = ACTIVIDADES.indexOf(k)) >= 0) return ' cca' + i;
+    return '';
+  }
+  function tipoDe(t) {
+    if (t.tipo_asignado) return t.tipo_asignado;
+    if (!t.asignado_a) return '';
+    if (t.asignado_a === 'CG') return 'cg';
+    if (CURSOS.indexOf(t.asignado_a) >= 0) return 'curso';
+    if (COMISIONES.indexOf(t.asignado_a) >= 0) return 'comision';
+    if (ACTIVIDADES.indexOf(t.asignado_a) >= 0) return 'actividad';
+    return 'monitor';
+  }
+  function monitorDe(t) { return t.monitor || (tipoDe(t) === 'monitor' ? t.asignado_a : '') || ''; }
 
   /* ================= Datos ================= */
   function apiRemota() {
@@ -66,7 +86,8 @@
       var base = [
         { titulo: 'Escribir al responsable de pastoral', asignado_a: 'CG', tipo_asignado: 'cg', quien_la_hace: 'yo', fecha_limite: addDays(h, 2) },
         { titulo: 'Preparar el juego del viernes', asignado_a: '2º ESO', tipo_asignado: 'curso', quien_la_hace: 'agente', fecha_limite: addDays(h, 3), estado: 'en curso', resultado: 'Propuesta lista para revisar' },
-        { titulo: 'Recordar a monitores que suban los tickets', asignado_a: 'Economía', tipo_asignado: 'comision', quien_la_hace: 'yo', fecha_limite: addDays(h, -1) },
+        { titulo: 'Recordar a monitores que suban los tickets', asignado_a: 'Economía', tipo_asignado: 'comision', monitor: 'Monitor de ejemplo', quien_la_hace: 'yo', fecha_limite: addDays(h, -1) },
+        { titulo: 'Reservar la casa', asignado_a: 'Convivencia', tipo_asignado: 'actividad', cg: true, quien_la_hace: 'yo', fecha_limite: addDays(h, 11) },
         { titulo: 'Fotos de la noche para Instagram', asignado_a: 'Redes', tipo_asignado: 'comision', quien_la_hace: 'agente', fecha_limite: addDays(h, 6) },
         { titulo: 'Hacer una gymkana en convivencias', notas: 'Pruebas por cursos, mezclando edades', asignado_a: '', quien_la_hace: 'yo', fecha_limite: '' }
       ];
@@ -133,8 +154,8 @@
   /* ================= Sincronización ================= */
   function recibir(lista) {
     tareas = (lista || []).map(function (t) { var o = Object.assign({}, t); o.fecha_limite = o.fecha_limite || ''; return o; });
-    cargado = true;
-    render();
+    var f = hoyISO() + JSON.stringify(tareas);
+    if (!cargado || f !== firma) { firma = f; cargado = true; render(); }
     var d = new Date();
     $('estado-sync').textContent = DEMO ? 'Modo demostración: los datos solo se guardan en este navegador.' :
       'Sincronizado a las ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
@@ -160,23 +181,25 @@
       var t = Object.assign({}, res.tarea); t.fecha_limite = t.fecha_limite || '';
       var i = tareas.findIndex(function (x) { return x.id === t.id; });
       if (i >= 0) tareas[i] = t; else tareas.push(t);
-      render();
+      firma = ''; render();
       return t;
     }, function (err) { pendientes--; throw err; });
   }
 
   /* ================= Formulario ================= */
   function chipPara(nombre, tipo, i) {
-    return '<button type="button" class="chip" id="p-' + tipo + '-' + i + '" data-para="' + esc(nombre) + '" data-tipo="' + tipo + '" aria-pressed="false">' + esc(nombre) + '</button>';
+    return '<button type="button" class="chip' + claseColor(nombre) + '" id="p-' + tipo + '-' + i + '" data-para="' + esc(nombre) + '" data-tipo="' + tipo + '" aria-pressed="false"><span class="dot"></span>' + esc(nombre) + '</button>';
   }
   $('chips-cursos').innerHTML = CURSOS.map(function (c, i) { return chipPara(c, 'curso', i); }).join('');
   $('chips-comisiones').innerHTML = COMISIONES.map(function (c, i) { return chipPara(c, 'comision', i); }).join('');
+  $('chips-actividades').innerHTML = ACTIVIDADES.map(function (c, i) { return chipPara(c, 'actividad', i); }).join('');
 
   function pintarForm() {
     document.querySelectorAll('[data-para]').forEach(function (b) {
-      b.setAttribute('aria-pressed', String(form.tipo !== 'monitor' && b.dataset.para === form.para && (b.dataset.tipo === form.tipo || (!form.para && !b.dataset.tipo))));
+      b.setAttribute('aria-pressed', String(b.dataset.para ? b.dataset.para === form.para : !form.para && !form.cg && !form.monitor));
     });
-    $('monitor').classList.toggle('on', form.tipo === 'monitor');
+    $('p-cg').setAttribute('aria-pressed', String(form.cg));
+    $('monitor').classList.toggle('on', !!form.monitor);
     document.querySelectorAll('[data-quien-f]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.quienF === form.quien)); });
     document.querySelectorAll('[data-estado-f]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.estadoF === form.estado)); });
     var editando = !!form.id;
@@ -184,38 +207,46 @@
     $('edit-label').hidden = !editando; $('cancelar').hidden = !editando; $('fila-estado').hidden = !editando;
     $('guardar').textContent = editando ? 'Guardar cambios' : 'Añadir';
     $('guardar').disabled = !$('texto').value.trim();
-    var para = form.para ? '<b>' + esc(form.para) + '</b>' : '<b>sin decidir</b> (queda como idea)';
+    var dest = [];
+    if (form.cg) dest.push('<b>CG</b>');
+    if (form.para) dest.push('<b>' + esc(form.para) + '</b>');
+    var para = dest.length ? dest.join(' y ') + (form.monitor ? ' con <b>' + esc(form.monitor) + '</b>' : '')
+      : form.monitor ? '<b>' + esc(form.monitor) + '</b>' : '<b>sin decidir</b> (queda como idea)';
     var quien = form.quien === 'agente' ? 'la prepara <b>el agente</b>' : 'la hace <b>una persona</b>';
     var f = $('fecha').value ? ' · <b>' + fFecha($('fecha').value) + '</b>' : '';
-    $('resumen').innerHTML = 'Para ' + para + ' · ' + quien + f;
+    $('resumen').innerHTML = (editando ? 'Editando · ' : '') + 'Para ' + para + ' · ' + quien + f;
   }
 
   function limpiarForm() {
-    form = formVacio(); $('texto').value = ''; $('fecha').value = ''; $('monitor').value = ''; pintarForm();
+    form = formVacio(); $('texto').value = ''; $('fecha').value = ''; $('monitor').value = ''; pintarForm(); render();
   }
 
   function editar(id) {
     var t = tareas.filter(function (x) { return x.id === id; })[0]; if (!t) return;
-    form = { id: t.id, para: t.asignado_a || '', tipo: t.tipo_asignado || '', quien: t.quien_la_hace || 'yo', estado: t.estado || 'pendiente' };
-    if (form.para && !form.tipo) form.tipo = form.para === 'CG' ? 'cg' : CURSOS.indexOf(form.para) >= 0 ? 'curso' : COMISIONES.indexOf(form.para) >= 0 ? 'comision' : 'monitor';
+    var tipo = tipoDe(t), propio = tipo === 'curso' || tipo === 'comision' || tipo === 'actividad';
+    form = { id: t.id, para: propio ? t.asignado_a : '', tipo: propio ? tipo : '', cg: !!t.cg || tipo === 'cg', monitor: monitorDe(t),
+      quien: t.quien_la_hace || 'yo', estado: t.estado || 'pendiente' };
     $('texto').value = t.titulo + (t.notas ? '\n' + t.notas : '');
     $('fecha').value = t.fecha_limite || '';
-    $('monitor').value = form.tipo === 'monitor' ? form.para : '';
-    pintarForm();
+    $('monitor').value = form.monitor;
+    pintarForm(); render();
     $('capture').scrollIntoView({ behavior: 'smooth', block: 'start' });
     $('texto').focus({ preventScroll: true });
   }
 
   $('capture').addEventListener('click', function (e) {
     var b = e.target.closest('button'); if (!b) return;
-    if (b.hasAttribute('data-para')) { form.para = b.dataset.para; form.tipo = b.dataset.tipo; $('monitor').value = ''; pintarForm(); }
+    if (b.hasAttribute('data-cg')) { form.cg = !form.cg; pintarForm(); }
+    else if (b.hasAttribute('data-para')) {
+      if (!b.dataset.para) { form.cg = false; form.monitor = ''; $('monitor').value = ''; }
+      form.para = b.dataset.para; form.tipo = b.dataset.tipo; pintarForm();
+    }
     else if (b.hasAttribute('data-quien-f')) { form.quien = b.dataset.quienF; pintarForm(); }
     else if (b.hasAttribute('data-estado-f')) { form.estado = b.dataset.estadoF; pintarForm(); }
     else if (b.id === 'cancelar') { limpiarForm(); }
   });
   $('monitor').addEventListener('input', function () {
-    var v = this.value.trim();
-    if (v) { form.para = v; form.tipo = 'monitor'; } else if (form.tipo === 'monitor') { form.para = ''; form.tipo = ''; }
+    form.monitor = this.value.trim().slice(0, 80);
     pintarForm();
   });
   $('texto').addEventListener('input', pintarForm);
@@ -232,7 +263,9 @@
     var datos = {
       titulo: lineas.shift().trim().slice(0, 300),
       notas: lineas.join('\n').trim().slice(0, 4000),
-      asignado_a: form.para, tipo_asignado: form.tipo,
+      asignado_a: form.para || (form.cg ? 'CG' : '') || form.monitor,
+      tipo_asignado: form.para ? form.tipo : form.cg ? 'cg' : form.monitor ? 'monitor' : '',
+      cg: form.cg, monitor: form.monitor,
       quien_la_hace: form.quien, fecha_limite: $('fecha').value || ''
     };
     if (form.id) { datos.id = form.id; datos.estado = form.estado; }
@@ -240,13 +273,16 @@
     $('guardar').disabled = true;
     guardarRemoto(datos).then(function (t) {
       if (!t) return;
-      limpiarForm(); mensaje(era ? 'Guardado' : 'Añadida');
+      limpiarForm();
+      var perdido = !('monitor' in t) && ((datos.cg && datos.asignado_a !== 'CG') || (datos.monitor && datos.monitor !== datos.asignado_a));
+      if (perdido) mensaje('Guardada, pero sin el CG o el monitor: falta ejecutar actualizacion-1.sql en Supabase.', true);
+      else mensaje(era ? 'Guardado' : 'Añadida');
       if (!era) $('texto').focus();
     }).catch(function (err) { mensaje(textoError(err), true); pintarForm(); });
   });
 
   var msgTimer;
-  function mensaje(t, err) { var m = $('msg'); m.textContent = t; m.classList.toggle('err', !!err); clearTimeout(msgTimer); msgTimer = setTimeout(function () { m.textContent = ''; }, 3000); }
+  function mensaje(t, err) { var m = $('msg'); m.textContent = t; m.classList.toggle('err', !!err); clearTimeout(msgTimer); msgTimer = setTimeout(function () { m.textContent = ''; }, err ? 9000 : 3000); }
 
   /* ================= Lista ================= */
   function grupo(t) {
@@ -261,9 +297,16 @@
   }
   var GRUPOS = [['vencidas', 'Vencidas'], ['semana', 'Esta semana'], ['ideas', 'Ideas por clasificar'], ['proximas', 'Más adelante'], ['sinfecha', 'Sin fecha'], ['hechas', 'Hechas']];
 
+  function areasDe(t) {
+    var ks = [t.asignado_a || 'Sin decidir'], m = monitorDe(t);
+    if (m && ks.indexOf(m) < 0) ks.push(m);
+    if (t.cg && ks.indexOf('CG') < 0) ks.push('CG');
+    return ks;
+  }
+
   function pasa(t, ignorarArea) {
     if (vista.quien && t.quien_la_hace !== vista.quien) return false;
-    if (!ignorarArea && vista.area && (t.asignado_a || 'Sin decidir') !== vista.area) return false;
+    if (!ignorarArea && vista.area && areasDe(t).indexOf(vista.area) < 0) return false;
     return true;
   }
 
@@ -274,13 +317,17 @@
     var sinc = (!t.sincronizada && t.fecha_limite && est !== 'hecha') ? '<span class="pill pend" title="Claude la pasará al calendario la próxima vez">Falta pasar al calendario</span>' : '';
     var conf = borrando === t.id;
     var id = esc(t.id);
-    return '<div class="task' + (g === 'hechas' ? ' done' : '') + '">' +
+    var cc = claseColor(t.asignado_a);
+    return '<div class="task' + (g === 'hechas' ? ' done' : '') + (cc ? ' curso' + cc : '') + (form.id === t.id ? ' editing' : '') + '">' +
       '<input type="checkbox" class="check" id="chk-' + id + '" data-hecha="' + id + '"' + (est === 'hecha' ? ' checked' : '') + ' aria-label="Marcar como hecha">' +
       '<span class="date">' + fFecha(t.fecha_limite) + '</span>' +
       '<button type="button" class="title" id="ed-' + id + '" data-editar="' + id + '" title="Editar">' + esc(t.titulo) + '</button>' +
       '<span class="side"><span class="estado ' + estCls + '">' + esc(est) + '</span>' +
+      '<button type="button" class="del" id="edit-' + id + '" data-editar="' + id + '">Editar</button>' +
       '<button type="button" class="del' + (conf ? ' confirm' : '') + '" id="del-' + id + '" data-borrar="' + id + '">' + (conf ? '¿Borrar? Sí' : 'Borrar') + '</button></span>' +
-      '<div class="meta"><span class="who">' + esc(t.asignado_a || 'Sin decidir') + '</span>' + quien + sinc + '</div>' +
+      '<div class="meta"><span class="who">' + (cc ? '<span class="dot"></span>' : '') + esc(t.asignado_a || 'Sin decidir') + '</span>' +
+      (t.cg && t.asignado_a !== 'CG' ? '<span class="who">· CG</span>' : '') +
+      (t.monitor && t.monitor !== t.asignado_a ? '<span>· ' + esc(t.monitor) + '</span>' : '') + quien + sinc + '</div>' +
       (t.notas ? '<p class="notes">' + esc(t.notas) + '</p>' : '') +
       (t.resultado ? '<p class="notes">→ ' + esc(t.resultado) + '</p>' : '') +
       '</div>';
@@ -317,23 +364,24 @@
     var cuenta = {};
     abiertas.forEach(function (t) {
       if (!pasa(t, true)) return;
-      var k = t.asignado_a || 'Sin decidir';
-      cuenta[k] = cuenta[k] || { n: 0, v: 0 }; cuenta[k].n++; if (grupo(t) === 'vencidas') cuenta[k].v++;
+      areasDe(t).forEach(function (k) { cuenta[k] = cuenta[k] || { n: 0, v: 0 }; cuenta[k].n++; if (grupo(t) === 'vencidas') cuenta[k].v++; });
     });
     function areaBtn(k, id) {
       var x = cuenta[k] || { n: 0, v: 0 };
-      return '<button class="area" id="area-' + id + '" data-area="' + esc(k) + '" aria-pressed="' + (vista.area === k) + '"><span>' + esc(k) + '</span>' +
+      var cc = claseColor(k);
+      return '<button class="area' + cc + '" id="area-' + id + '" data-area="' + esc(k) + '" aria-pressed="' + (vista.area === k) + '"><span>' + (cc ? '<span class="dot"></span>' : '') + esc(k) + '</span>' +
         '<span class="c' + (x.v ? ' warn' : '') + '">' + x.n + (x.v ? ' · ' + x.v + ' venc.' : '') + '</span></button>';
     }
     $('areas-cg').innerHTML = areaBtn('CG', 'cg');
     $('areas-cursos').innerHTML = CURSOS.map(function (k, i) { return areaBtn(k, 'cu' + i); }).join('');
     $('areas-comisiones').innerHTML = COMISIONES.map(function (k, i) { return areaBtn(k, 'co' + i); }).join('');
-    var monitores = Object.keys(cuenta).filter(function (k) { return k !== 'CG' && k !== 'Sin decidir' && CURSOS.indexOf(k) < 0 && COMISIONES.indexOf(k) < 0; }).sort(function (a, b) { return a.localeCompare(b, 'es'); });
+    $('areas-actividades').innerHTML = ACTIVIDADES.map(function (k, i) { return areaBtn(k, 'ac' + i); }).join('');
+    var monitores = Object.keys(cuenta).filter(function (k) { return k !== 'CG' && k !== 'Sin decidir' && CURSOS.indexOf(k) < 0 && COMISIONES.indexOf(k) < 0 && ACTIVIDADES.indexOf(k) < 0; }).sort(function (a, b) { return a.localeCompare(b, 'es'); });
     $('bloque-monitores').hidden = !monitores.length;
     $('areas-monitores').innerHTML = monitores.map(function (k, i) { return areaBtn(k, 'm' + i); }).join('');
 
     var nombres = {};
-    tareas.forEach(function (t) { if (t.tipo_asignado === 'monitor' && t.asignado_a) nombres[t.asignado_a] = 1; });
+    tareas.forEach(function (t) { var m = monitorDe(t); if (m) nombres[m] = 1; });
     $('lista-monitores').innerHTML = Object.keys(nombres).sort().map(function (n) { return '<option value="' + esc(n) + '">'; }).join('');
 
     document.querySelectorAll('.filters [data-quien]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.quien === vista.quien)); });

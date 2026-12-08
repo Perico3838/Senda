@@ -203,6 +203,60 @@ aside h3 { color: var(--accent); }
   header { padding: 20px; }
   .stats { display: grid; grid-template-columns: 1fr 1fr; width: 100%; gap: 8px; }
 }
+
+/* ---------- Agente ---------- */
+.agente-bar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; margin-bottom: 20px;
+  padding: 12px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.agente-bar p { margin: 0; min-width: 0; }
+#agente-l1 { font-weight: 600; font-size: 14px; }
+#agente-l2 { font-size: 12.5px; color: var(--muted); }
+.agente-bar.mal { background: var(--warn-soft); border-color: var(--warn); }
+.agente-bar.mal #agente-l1 { color: var(--warn); }
+.pill.agente { white-space: normal; line-height: 1.3; }
+.pill.a-revisar { background: var(--accent-soft); color: var(--ok); }
+.pill.a-datos, .pill.a-fallida { background: var(--warn-soft); color: var(--warn); }
+.task.retraso { border-color: var(--warn); }
+.notes.aviso { color: var(--warn); font-weight: 500; }
+.res { grid-column: 3 / 5; font-size: 13px; min-width: 0; }
+.res summary { cursor: pointer; color: var(--accent); font-weight: 500; }
+.res div { margin-top: 6px; padding: 12px 14px; border-radius: 8px; background: var(--bg); white-space: pre-wrap; overflow-wrap: anywhere;
+  max-height: 420px; overflow-y: auto; }
+@media (max-width: 480px) { .res { grid-column: 2; } }
+
+/* ---------- Mi semana ---------- */
+.modo { display: inline-flex; gap: 6px; }
+.modo .chip { font-weight: 600; }
+#filtros-lista { gap: 8px; }
+.semana-panel { display: flex; flex-direction: column; }
+.s-cab { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: flex-end; justify-content: space-between; margin-bottom: 18px; }
+.s-cab .eyebrow { color: var(--muted); }
+.s-titulo { font: 600 22px/1.2 var(--sans); margin: 0; }
+.s-titulo::first-letter, .s-dia::first-letter { text-transform: uppercase; }
+.s-agente { background: var(--agent-soft); border-radius: 10px; padding: 14px 16px; margin-bottom: 28px; display: flex; flex-direction: column;
+  gap: 10px; align-items: flex-start; }
+.s-agente p { margin: 0; font-size: 14px; }
+.s-agente .pill { margin-left: 6px; }
+.s-res { width: 100%; padding: 12px 14px; border-radius: 8px; background: var(--surface); white-space: pre-wrap; overflow-wrap: anywhere;
+  font-size: 13.5px; max-height: 520px; overflow-y: auto; }
+.s-agente .res { width: 100%; }
+.s-nota { font-size: 13px; color: var(--muted); margin: 6px 0 0; }
+.s-dia { font: 600 12px/1 var(--mono); color: var(--fg); margin: 16px 0 8px; }
+.s-dia:first-of-type { margin-top: 0; }
+.s-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; align-items: baseline; padding: 10px 14px; margin-bottom: 6px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+.s-item[class*="cc"] { box-shadow: inset 4px 0 0 var(--cc); padding-left: 18px; }
+.s-item .date { grid-column: 1 / 3; font-size: 12px; }
+.s-who { font-size: 12.5px; color: var(--muted); display: inline-flex; align-items: center; white-space: nowrap; }
+.s-aviso { grid-column: 1 / 3; font-size: 12.5px; color: var(--warn); font-weight: 500; }
+.s-fijo { background: var(--bg); border-style: dashed; }
+.s-fijo .title { cursor: default; color: var(--muted); }
+.s-fijo .title:hover { color: var(--muted); }
+.vencidas .s-item { background: var(--warn-soft); border-color: transparent; }
+section.s-mias h2 { color: var(--orange); }
+section.s-revisar h2, section.s-agente-sem h2 { color: var(--agent); }
+section.s-otros h2 { color: var(--accent); }
+@media (max-width: 480px) { .s-item { grid-template-columns: minmax(0, 1fr); } .s-who { white-space: normal; }
+  .s-item .date, .s-item .title, .s-item .s-who, .s-item .s-aviso { grid-column: 1; } }
 </style>
 </head>
 <body>
@@ -280,12 +334,24 @@ aside h3 { color: var(--accent); }
     </div>
   </form>
 
+  <div class="agente-bar" id="agente-bar" role="status">
+    <div><p id="agente-l1">Agente</p><p id="agente-l2"></p></div>
+    <button type="button" class="chip" id="ver-agente" hidden>Ver sus tareas</button>
+  </div>
+
   <div class="filters" role="toolbar" aria-label="Filtros">
-    <button class="chip" id="f-todas" data-quien="" aria-pressed="true">Todas</button>
-    <button class="chip" id="f-yo" data-quien="yo" aria-pressed="false">Las hace una persona</button>
-    <button class="chip" id="f-agente" data-quien="agente" aria-pressed="false">Las prepara el agente</button>
-    <span class="sep" aria-hidden="true"></span>
-    <button class="chip" id="f-hechas" data-hechas aria-pressed="false">Mostrar hechas</button>
+    <span class="modo" role="group" aria-label="Vista">
+      <button class="chip" id="m-lista" data-modo="lista" aria-pressed="true">Tareas</button>
+      <button class="chip" id="m-semana" data-modo="semana" aria-pressed="false">Mi semana</button>
+    </span>
+    <span class="row" id="filtros-lista">
+      <span class="sep" aria-hidden="true"></span>
+      <button class="chip" id="f-todas" data-quien="" aria-pressed="true">Todas</button>
+      <button class="chip" id="f-yo" data-quien="yo" aria-pressed="false">Las hace una persona</button>
+      <button class="chip" id="f-agente" data-quien="agente" aria-pressed="false">Las prepara el agente</button>
+      <span class="sep" aria-hidden="true"></span>
+      <button class="chip" id="f-hechas" data-hechas aria-pressed="false">Mostrar hechas</button>
+    </span>
   </div>
 
   <div class="grid">
@@ -311,7 +377,7 @@ aside h3 { color: var(--accent); }
   </footer>
 </div>
 
-<script src="config.js?v=2"></script>
-<script src="app.js?v=2"></script>
+<script src="config.js?v=4"></script>
+<script src="app.js?v=4"></script>
 </body>
 </html>

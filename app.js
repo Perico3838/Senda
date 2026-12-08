@@ -15,12 +15,13 @@
   var tareas = [];
   var cargado = false;
   var pendientes = 0;
-  var vista = { quien: '', hechas: false, area: '' };
+  var vista = { quien: '', hechas: false, area: '', modo: 'lista', sem: 0 };
   var form = formVacio();
   var borrando = null;
   var firma = '';
+  var agenteVisto = null, sinEstados = false, abiertos = {};
 
-  try { var s = JSON.parse(leer('senda-filtros') || '{}'); vista.quien = s.quien || ''; vista.hechas = !!s.hechas; } catch (e) {}
+  try { var s = JSON.parse(leer('senda-filtros') || '{}'); vista.quien = s.quien || ''; vista.hechas = !!s.hechas; vista.modo = s.modo === 'semana' ? 'semana' : 'lista'; } catch (e) {}
 
   function $(id) { return document.getElementById(id); }
   function leer(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
@@ -85,21 +86,22 @@
       var h = hoyISO();
       var base = [
         { titulo: 'Escribir al responsable de pastoral', asignado_a: 'CG', tipo_asignado: 'cg', quien_la_hace: 'yo', fecha_limite: addDays(h, 2) },
-        { titulo: 'Preparar el juego del viernes', asignado_a: '2º ESO', tipo_asignado: 'curso', quien_la_hace: 'agente', fecha_limite: addDays(h, 3), estado: 'en curso', resultado: 'Propuesta lista para revisar' },
+        { titulo: 'Preparar el juego del viernes', asignado_a: '2º ESO', tipo_asignado: 'curso', quien_la_hace: 'agente', fecha_limite: addDays(h, 3), estado: 'en curso', agente_estado: 'revisar', resultado: 'Juego de ejemplo.\n\nObjetivo: conocerse mejor.\nMaterial: [POR CONFIRMAR]' },
         { titulo: 'Recordar a monitores que suban los tickets', asignado_a: 'Economía', tipo_asignado: 'comision', monitor: 'Monitor de ejemplo', quien_la_hace: 'yo', fecha_limite: addDays(h, -1) },
         { titulo: 'Reservar la casa', asignado_a: 'Convivencia', tipo_asignado: 'actividad', cg: true, quien_la_hace: 'yo', fecha_limite: addDays(h, 11) },
         { titulo: 'Fotos de la noche para Instagram', asignado_a: 'Redes', tipo_asignado: 'comision', quien_la_hace: 'agente', fecha_limite: addDays(h, 6) },
         { titulo: 'Hacer una gymkana en convivencias', notas: 'Pruebas por cursos, mezclando edades', asignado_a: '', quien_la_hace: 'yo', fecha_limite: '' }
       ];
       var l = base.map(function (t) {
-        return Object.assign({ id: uid(), notas: '', estado: 'pendiente', origen: 'demo', creada: new Date().toISOString(), sincronizada: false, evento_calendario_id: '', resultado: '', tipo_asignado: '' }, t);
+        return Object.assign({ id: uid(), notas: '', estado: 'pendiente', origen: 'demo', creada: new Date().toISOString(), sincronizada: false, evento_calendario_id: '', resultado: '', tipo_asignado: '',
+          agente_estado: t.quien_la_hace === 'agente' ? 'cola' : '', agente_desde: t.quien_la_hace === 'agente' ? new Date().toISOString() : null }, t);
       });
       escribir(KEY, JSON.stringify(l));
       return l;
     }
     function guardarTodo(l) { escribir(KEY, JSON.stringify(l)); }
     return {
-      listar: function () { return Promise.resolve({ ok: true, tareas: cargar() }); },
+      listar: function () { return Promise.resolve({ ok: true, agente_visto: new Date(Date.now() - 3 * 3600000).toISOString(), tareas: cargar() }); },
       guardar: function (t) {
         var l = cargar(), r;
         if (!t.id) {
@@ -111,6 +113,8 @@
           if (!r) return Promise.resolve({ ok: false, error: 'no_existe' });
           Object.assign(r, t, { sincronizada: false });
         }
+        if (r.quien_la_hace !== 'agente') { r.agente_estado = ''; r.agente_desde = null; }
+        else if (!r.agente_estado || t.agente_estado === 'cola') { r.agente_estado = 'cola'; r.agente_desde = new Date().toISOString(); }
         guardarTodo(l);
         return Promise.resolve({ ok: true, tarea: r });
       },
@@ -143,7 +147,7 @@
       $('entrar').disabled = false;
       if (!res.ok) { $('pin-msg').textContent = textoError(res); return; }
       pin = p; escribir('senda-pin', p);
-      recibir(res.tareas); mostrarApp(); pintarForm();
+      recibir(res); mostrarApp(); pintarForm();
     }).catch(function (err) { $('entrar').disabled = false; $('pin-msg').textContent = textoError(err); });
   });
 
@@ -152,9 +156,11 @@
   });
 
   /* ================= Sincronización ================= */
-  function recibir(lista) {
-    tareas = (lista || []).map(function (t) { var o = Object.assign({}, t); o.fecha_limite = o.fecha_limite || ''; return o; });
-    var f = hoyISO() + JSON.stringify(tareas);
+  function recibir(res) {
+    agenteVisto = res.agente_visto || null;
+    sinEstados = !('agente_visto' in res);
+    tareas = (res.tareas || []).map(function (t) { var o = Object.assign({}, t); o.fecha_limite = o.fecha_limite || ''; return o; });
+    var f = hoyISO() + agenteVisto + sinEstados + JSON.stringify(tareas);
     if (!cargado || f !== firma) { firma = f; cargado = true; render(); }
     var d = new Date();
     $('estado-sync').textContent = DEMO ? 'Modo demostración: los datos solo se guardan en este navegador.' :
@@ -166,12 +172,14 @@
     api.listar(pin).then(function (res) {
       if (pendientes > 0) return;
       if (!res.ok) { if (res.error === 'pin') mostrarPin('El PIN ha cambiado. Vuelve a escribirlo.'); else { $('estado-sync').textContent = textoError(res); if (!cargado) $('lista').innerHTML = '<div class="empty">' + esc(textoError(res)) + '</div>'; } return; }
-      recibir(res.tareas);
+      recibir(res);
     }).catch(function () { $('estado-sync').textContent = 'Sin conexión. Reintentando…'; });
   }
   setInterval(function () { if (!document.hidden) refrescar(); }, INTERVALO);
   document.addEventListener('visibilitychange', function () { if (!document.hidden) refrescar(); });
   window.addEventListener('online', refrescar);
+  // Los tiempos y avisos se recalculan aunque no lleguen datos nuevos ni haya arrancado el agente.
+  setInterval(function () { if (!document.hidden && !$('pantalla-app').hidden) render(); }, 60000);
 
   function guardarRemoto(datos, alTerminar) {
     pendientes++;
@@ -212,7 +220,7 @@
     if (form.para) dest.push('<b>' + esc(form.para) + '</b>');
     var para = dest.length ? dest.join(' y ') + (form.monitor ? ' con <b>' + esc(form.monitor) + '</b>' : '')
       : form.monitor ? '<b>' + esc(form.monitor) + '</b>' : '<b>sin decidir</b> (queda como idea)';
-    var quien = form.quien === 'agente' ? 'la prepara <b>el agente</b>' : 'la hace <b>una persona</b>';
+    var quien = form.quien === 'agente' ? 'la prepara <b>el agente</b> (la mira cada hora si el PC está encendido)' : 'la hace <b>una persona</b>';
     var f = $('fecha').value ? ' · <b>' + fFecha($('fecha').value) + '</b>' : '';
     $('resumen').innerHTML = (editando ? 'Editando · ' : '') + 'Para ' + para + ' · ' + quien + f;
   }
@@ -225,7 +233,7 @@
     var t = tareas.filter(function (x) { return x.id === id; })[0]; if (!t) return;
     var tipo = tipoDe(t), propio = tipo === 'curso' || tipo === 'comision' || tipo === 'actividad';
     form = { id: t.id, para: propio ? t.asignado_a : '', tipo: propio ? tipo : '', cg: !!t.cg || tipo === 'cg', monitor: monitorDe(t),
-      quien: t.quien_la_hace || 'yo', estado: t.estado || 'pendiente' };
+      quien: t.quien_la_hace || 'yo', estado: t.estado || 'pendiente', estadoInicial: t.estado || 'pendiente' };
     $('texto').value = t.titulo + (t.notas ? '\n' + t.notas : '');
     $('fecha').value = t.fecha_limite || '';
     $('monitor').value = form.monitor;
@@ -268,7 +276,7 @@
       cg: form.cg, monitor: form.monitor,
       quien_la_hace: form.quien, fecha_limite: $('fecha').value || ''
     };
-    if (form.id) { datos.id = form.id; datos.estado = form.estado; }
+    if (form.id) { datos.id = form.id; if (form.estado !== form.estadoInicial) datos.estado = form.estado; }
     var era = !!form.id;
     $('guardar').disabled = true;
     guardarRemoto(datos).then(function (t) {
@@ -276,13 +284,81 @@
       limpiarForm();
       var perdido = !('monitor' in t) && ((datos.cg && datos.asignado_a !== 'CG') || (datos.monitor && datos.monitor !== datos.asignado_a));
       if (perdido) mensaje('Guardada, pero sin el CG o el monitor: falta ejecutar actualizacion-1.sql en Supabase.', true);
-      else mensaje(era ? 'Guardado' : 'Añadida');
+      else mensaje(era ? 'Guardado' : t.quien_la_hace === 'agente' ? 'Encargada al agente' : 'Añadida');
       if (!era) $('texto').focus();
     }).catch(function (err) { mensaje(textoError(err), true); pintarForm(); });
   });
 
+  function mensajeSemana(t) { var b = $('s-copiar'); if (!b) return; b.textContent = t; setTimeout(function () { var c = $('s-copiar'); if (c) c.textContent = 'Copiar'; }, 2000); }
+
   var msgTimer;
   function mensaje(t, err) { var m = $('msg'); m.textContent = t; m.classList.toggle('err', !!err); clearTimeout(msgTimer); msgTimer = setTimeout(function () { m.textContent = ''; }, err ? 9000 : 3000); }
+
+  /* ================= Agente ================= */
+  var ESTADOS_AGENTE = { cola: 'En cola', preparando: 'Preparando', revisar: 'Para revisar', datos: 'Necesita datos', fallida: 'Fallida' };
+  var HORA = 3600000;
+  function desdeHace(iso) {
+    var ms = Date.now() - new Date(iso).getTime();
+    if (isNaN(ms)) return '';
+    var min = Math.max(0, Math.floor(ms / 60000));
+    if (min < 1) return 'ahora mismo';
+    if (min < 60) return 'hace ' + min + ' min';
+    if (min < 48 * 60) return 'hace ' + Math.floor(min / 60) + ' h';
+    return 'hace ' + Math.floor(min / 1440) + ' días';
+  }
+  function edad(iso) { var ms = Date.now() - new Date(iso || 0).getTime(); return isNaN(ms) ? Infinity : ms; }
+  function delAgente(t) { return t.quien_la_hace === 'agente' && t.estado !== 'hecha'; }
+
+  // Motivo por el que una tarea del agente necesita atención, o '' si va bien.
+  function retraso(t) {
+    if (!delAgente(t) || t.agente_estado === 'revisar') return '';
+    if (!ESTADOS_AGENTE[t.agente_estado]) return 'Estado desconocido';
+    if (t.agente_estado === 'fallida') return 'El agente no ha podido hacerla';
+    // Recién encargada: el agente pasa cada hora, así que aún no hay retraso.
+    if ((t.agente_estado === 'cola' || t.agente_estado === 'preparando') && edad(t.agente_desde) < 1.5 * HORA) return '';
+    if (t.fecha_limite && t.fecha_limite < hoyISO()) return 'Vencida y sin preparar';
+    if (t.fecha_limite && t.fecha_limite <= addDays(hoyISO(), 2)) return 'Vence ' + (t.fecha_limite === hoyISO() ? 'hoy' : fFecha(t.fecha_limite)) + ' y no está preparada';
+    if (t.agente_estado === 'datos') return 'Está esperando tu respuesta';
+    if (t.agente_estado === 'preparando' && edad(t.agente_desde) > 2 * HORA) return 'Se quedó a medias';
+    if (t.agente_estado === 'cola' && edad(t.agente_desde) > 24 * HORA) return 'Lleva más de 24 h en cola';
+    return '';
+  }
+
+  function pintarAgente() {
+    var mias = tareas.filter(delAgente);
+    var mal = mias.filter(retraso);
+    var revisar = mias.filter(function (t) { return t.agente_estado === 'revisar'; }).length;
+    var esperan = mias.filter(function (t) { return t.agente_estado === 'cola' || t.agente_estado === 'preparando'; }).length;
+    var parado = !agenteVisto || edad(agenteVisto) > 26 * HORA;
+    var grave = sinEstados || mal.length > 0 || (parado && esperan > 0);
+    var l1 = [], l2;
+    if (sinEstados) l1.push('Falta ejecutar actualizacion-2.sql en Supabase');
+    if (mal.length) l1.push(mal.length === 1 ? '1 tarea del agente necesita atención' : mal.length + ' tareas del agente necesitan atención');
+    if (revisar) l1.push(revisar + ' para revisar');
+    if (esperan) l1.push(esperan + ' en marcha');
+    if (!l1.length) l1.push('Agente: nada pendiente');
+    if (agenteVisto) l2 = 'Última revisión del agente: ' + desdeHace(agenteVisto) + (parado ? '. Abre Claude en el PC.' : '');
+    else l2 = 'El agente todavía no ha hecho ninguna revisión.';
+    var b = $('agente-bar');
+    b.classList.toggle('mal', grave);
+    $('agente-l1').textContent = l1.join(' · ');
+    $('agente-l2').textContent = l2;
+    $('ver-agente').hidden = !mias.length;
+  }
+
+  function pillAgente(t) {
+    var e = ESTADOS_AGENTE[t.agente_estado];
+    if (t.estado === 'hecha' || !e) return '<span class="pill agente">Agente</span>';
+    return '<span class="pill agente a-' + t.agente_estado + '">Agente · ' + e + (t.agente_desde ? ' · ' + desdeHace(t.agente_desde) : '') + '</span>';
+  }
+
+  function bloqueResultado(t) {
+    if (!t.resultado) return '';
+    var r = String(t.resultado);
+    if (r.length <= 160 && r.indexOf('\n') < 0) return '<p class="notes">→ ' + esc(r) + '</p>';
+    var titulo = t.agente_estado === 'datos' ? 'Ver qué necesita' : t.agente_estado === 'fallida' ? 'Ver por qué' : 'Ver lo preparado';
+    return '<details class="res" data-res="' + esc(t.id) + '"' + (abiertos[t.id] ? ' open' : '') + '><summary>' + titulo + '</summary><div>' + esc(r) + '</div></details>';
+  }
 
   /* ================= Lista ================= */
   function grupo(t) {
@@ -313,12 +389,14 @@
   function fila(t, g) {
     var est = t.estado || 'pendiente';
     var estCls = est === 'hecha' ? 'hecha' : (est === 'en curso' ? 'encurso' : '');
-    var quien = t.quien_la_hace === 'agente' ? '<span class="pill agente">Agente</span>' : '<span class="pill yo">Persona</span>';
+    var quien = t.quien_la_hace === 'agente' ? pillAgente(t) : '<span class="pill yo">Persona</span>';
     var sinc = (!t.sincronizada && t.fecha_limite && est !== 'hecha') ? '<span class="pill pend" title="Claude la pasará al calendario la próxima vez">Falta pasar al calendario</span>' : '';
     var conf = borrando === t.id;
     var id = esc(t.id);
     var cc = claseColor(t.asignado_a);
-    return '<div class="task' + (g === 'hechas' ? ' done' : '') + (cc ? ' curso' + cc : '') + (form.id === t.id ? ' editing' : '') + '">' +
+    var mal = retraso(t);
+    var otra = delAgente(t) && (t.agente_estado === 'revisar' || t.agente_estado === 'fallida' || t.agente_estado === 'datos');
+    return '<div class="task' + (g === 'hechas' ? ' done' : '') + (cc ? ' curso' + cc : '') + (mal ? ' retraso' : '') + (form.id === t.id ? ' editing' : '') + '">' +
       '<input type="checkbox" class="check" id="chk-' + id + '" data-hecha="' + id + '"' + (est === 'hecha' ? ' checked' : '') + ' aria-label="Marcar como hecha">' +
       '<span class="date">' + fFecha(t.fecha_limite) + '</span>' +
       '<button type="button" class="title" id="ed-' + id + '" data-editar="' + id + '" title="Editar">' + esc(t.titulo) + '</button>' +
@@ -328,16 +406,147 @@
       '<div class="meta"><span class="who">' + (cc ? '<span class="dot"></span>' : '') + esc(t.asignado_a || 'Sin decidir') + '</span>' +
       (t.cg && t.asignado_a !== 'CG' ? '<span class="who">· CG</span>' : '') +
       (t.monitor && t.monitor !== t.asignado_a ? '<span>· ' + esc(t.monitor) + '</span>' : '') + quien + sinc + '</div>' +
+      (mal ? '<p class="notes aviso">' + esc(mal) + '</p>' : '') +
       (t.notas ? '<p class="notes">' + esc(t.notas) + '</p>' : '') +
-      (t.resultado ? '<p class="notes">→ ' + esc(t.resultado) + '</p>' : '') +
+      bloqueResultado(t) +
+      (otra ? '<p class="notes"><button type="button" class="chip" id="otra-' + id + '" data-otra="' + id + '">Volver a encargar</button></p>' : '') +
       '</div>';
+  }
+
+  /* ================= Mi semana ================= */
+  function lunesDe(iso) { var d = new Date(iso + 'T12:00:00'); return addDays(iso, -((d.getDay() + 6) % 7)); }
+  function rangoSemana() { var ini = addDays(lunesDe(hoyISO()), 7 * vista.sem); return { ini: ini, fin: addDays(ini, 6) }; }
+  function esMia(t) { return (!!t.cg || t.asignado_a === 'CG') && t.quien_la_hace !== 'agente'; }
+  function textoArea(t) { var m = monitorDe(t); return (t.asignado_a || 'Sin decidir') + (m && m !== t.asignado_a ? ' · ' + m : ''); }
+  function pedidoResumen(r) {
+    return tareas.filter(function (t) {
+      return t.quien_la_hace === 'agente' && t.estado !== 'hecha' && /^Resumen de la semana/.test(t.titulo || '') && String(t.notas || '').indexOf('Semana: ' + r.ini) >= 0;
+    })[0];
+  }
+
+  function datosSemana() {
+    var hoy = hoyISO(), r = rangoSemana();
+    var ab = tareas.filter(function (t) { return t.estado !== 'hecha'; });
+    var vencida = function (t) { return t.fecha_limite && t.fecha_limite < hoy; };
+    var enSem = function (t) { return t.fecha_limite && t.fecha_limite >= r.ini && t.fecha_limite <= r.fin && !vencida(t); };
+    var orden = function (a, b) { return (a.fecha_limite || '9999').localeCompare(b.fecha_limite || '9999') || String(a.titulo).localeCompare(String(b.titulo), 'es'); };
+    var aRevisar = function (t) { return t.quien_la_hace === 'agente' && (t.agente_estado === 'revisar' || t.agente_estado === 'datos' || t.agente_estado === 'fallida'); };
+    var pedido = pedidoResumen(r);
+    return {
+      r: r,
+      vencidas: vista.sem === 0 ? ab.filter(vencida).sort(orden) : [],
+      mias: ab.filter(function (t) { return esMia(t) && enSem(t); }).sort(orden),
+      revisar: ab.filter(function (t) { return aRevisar(t) && t !== pedido; }).sort(orden),
+      agente: ab.filter(function (t) { return t.quien_la_hace === 'agente' && enSem(t) && !aRevisar(t); }).sort(orden),
+      otros: ab.filter(function (t) { return !esMia(t) && t.quien_la_hace !== 'agente' && t.asignado_a && enSem(t); })
+        .sort(function (a, b) { return String(a.asignado_a).localeCompare(String(b.asignado_a), 'es') || orden(a, b); }),
+      sinFecha: ab.filter(function (t) { return esMia(t) && !t.fecha_limite; }).length,
+      ideas: ab.filter(function (t) { return !t.asignado_a; }).length,
+      pedido: pedido
+    };
+  }
+
+  function itemSemana(t, conFecha, extra) {
+    var cc = claseColor(t.asignado_a), mal = retraso(t);
+    return '<div class="s-item' + (cc ? cc : '') + '">' +
+      (conFecha ? '<span class="date">' + fFecha(t.fecha_limite) + '</span>' : '') +
+      '<button type="button" class="title" data-editar="' + esc(t.id) + '" title="Editar">' + esc(t.titulo) + '</button>' +
+      '<span class="s-who">' + (cc ? '<span class="dot"></span>' : '') + esc(textoArea(t)) + (extra || '') + '</span>' +
+      (mal ? '<span class="s-aviso">' + esc(mal) + '</span>' : '') + '</div>';
+  }
+  function bloqueSemana(cls, titulo, html, n) {
+    return '<section class="' + cls + '"><h2>' + titulo + (n != null ? ' <span class="n">' + n + '</span>' : '') + '</h2>' + html + '</section>';
+  }
+
+  function htmlSemana() {
+    var d = datosSemana(), r = d.r, html = '';
+    html += '<div class="s-cab"><div><p class="eyebrow">Mi semana</p><h2 class="s-titulo">' + fFecha(r.ini) + ' – ' + fFecha(r.fin) + '</h2></div>' +
+      '<div class="row"><button type="button" class="chip" id="s-esta" data-sem="0" aria-pressed="' + (vista.sem === 0) + '">Esta semana</button>' +
+      '<button type="button" class="chip" id="s-prox" data-sem="1" aria-pressed="' + (vista.sem === 1) + '">La próxima</button>' +
+      '<button type="button" class="chip" id="s-copiar">Copiar</button></div></div>';
+
+    // Lo que ha pedido al agente para esta semana
+    var p = d.pedido;
+    html += '<div class="s-agente">';
+    if (!p) {
+      html += '<p>¿Quieres que el agente te diga qué priorizar y qué se viene después?</p>' +
+        '<button type="button" class="chip agentchip" id="s-pedir">Pedir resumen al agente</button>';
+    } else {
+      html += '<p><b>Resumen del agente</b> ' + pillAgente(p) + '</p>';
+      if (p.agente_estado === 'revisar' && p.resultado) html += '<div class="s-res">' + esc(p.resultado) + '</div>';
+      else if (p.resultado) html += bloqueResultado(p);
+      else html += '<p class="s-nota">Lo preparará en la próxima revisión (cada hora, con el PC encendido).</p>';
+      html += '<p class="s-nota">Cuando lo hayas leído, márcalo como hecho desde la lista de tareas.</p>';
+    }
+    html += '</div>';
+
+    if (d.vencidas.length) html += bloqueSemana('vencidas', 'Vencidas', d.vencidas.map(function (t) { return itemSemana(t, true); }).join(''), d.vencidas.length);
+
+    // Lo tuyo, por días, con la reunión del viernes
+    var dias = {};
+    d.mias.forEach(function (t) { (dias[t.fecha_limite] = dias[t.fecha_limite] || []).push(t); });
+    var vie = addDays(r.ini, 4);
+    if (!dias[vie]) dias[vie] = [];
+    var mias = Object.keys(dias).sort().map(function (k) {
+      var fijo = k === vie ? '<div class="s-item s-fijo"><span class="title">Reunión semanal · 14:30–16:00</span><span class="s-who">Todos los cursos</span></div>' : '';
+      return '<h3 class="s-dia">' + fFecha(k) + '</h3>' + fijo + dias[k].map(function (t) { return itemSemana(t, false); }).join('');
+    }).join('');
+    if (d.sinFecha) mias += '<p class="s-nota">Además tienes ' + d.sinFecha + (d.sinFecha === 1 ? ' tarea tuya sin fecha.' : ' tareas tuyas sin fecha.') + '</p>';
+    html += bloqueSemana('s-mias', 'Lo tuyo', mias, d.mias.length);
+
+    if (d.revisar.length) html += bloqueSemana('s-revisar', 'Revisa lo del agente', d.revisar.map(function (t) { return itemSemana(t, true, ' · ' + esc(ESTADOS_AGENTE[t.agente_estado])); }).join(''), d.revisar.length);
+    if (d.agente.length) html += bloqueSemana('s-agente-sem', 'Lo prepara el agente', d.agente.map(function (t) { return itemSemana(t, true, t.agente_estado ? ' · ' + esc(ESTADOS_AGENTE[t.agente_estado] || '') : ''); }).join(''), d.agente.length);
+    if (d.otros.length) html += bloqueSemana('s-otros', 'Para seguir (cursos, comisiones y monitores)', d.otros.map(function (t) { return itemSemana(t, true); }).join(''), d.otros.length);
+    if (d.ideas) html += '<p class="s-nota">Tienes ' + d.ideas + (d.ideas === 1 ? ' idea sin clasificar.' : ' ideas sin clasificar.') + '</p>';
+    return html;
+  }
+
+  function textoSemana() {
+    var d = datosSemana(), r = d.r, l = ['Mi semana · ' + fFecha(r.ini) + ' – ' + fFecha(r.fin), ''];
+    var linea = function (t, conFecha) { return '• ' + (conFecha ? fFecha(t.fecha_limite) + ' · ' : '') + t.titulo + ' [' + textoArea(t) + ']'; };
+    if (d.vencidas.length) { l.push('VENCIDAS'); d.vencidas.forEach(function (t) { l.push(linea(t, true)); }); l.push(''); }
+    l.push('LO TUYO');
+    d.mias.forEach(function (t) { l.push(linea(t, true)); });
+    l.push('• ' + fFecha(addDays(r.ini, 4)) + ' · Reunión semanal 14:30–16:00', '');
+    if (d.revisar.length) { l.push('REVISAR LO DEL AGENTE'); d.revisar.forEach(function (t) { l.push(linea(t, true) + ' · ' + ESTADOS_AGENTE[t.agente_estado]); }); l.push(''); }
+    if (d.agente.length) { l.push('LO PREPARA EL AGENTE'); d.agente.forEach(function (t) { l.push(linea(t, true)); }); l.push(''); }
+    if (d.otros.length) { l.push('PARA SEGUIR'); d.otros.forEach(function (t) { l.push(linea(t, true)); }); }
+    return l.join('\n').trim();
+  }
+
+  function copiar(texto) {
+    if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(texto);
+    return new Promise(function (ok, ko) {
+      var a = document.createElement('textarea'); a.value = texto; a.setAttribute('readonly', ''); a.style.position = 'fixed'; a.style.opacity = '0';
+      document.body.appendChild(a); a.select();
+      try { document.execCommand('copy') ? ok() : ko(); } catch (e) { ko(e); }
+      document.body.removeChild(a);
+    });
+  }
+
+  function pedirResumen(b) {
+    var r = rangoSemana(), hoy = hoyISO();
+    if (pedidoResumen(r)) return;
+    b.disabled = true;
+    guardarRemoto({
+      titulo: 'Resumen de la semana del ' + fFecha(r.ini) + ' al ' + fFecha(r.fin),
+      notas: 'Hazme un resumen de lo que tengo que hacer esta semana: qué es prioritario, qué puedo delegar y qué se viene en las dos semanas siguientes (calendario del curso y tareas periódicas).\nSemana: ' + r.ini + ' a ' + r.fin,
+      asignado_a: 'CG', tipo_asignado: 'cg', cg: true, monitor: '', quien_la_hace: 'agente',
+      fecha_limite: r.ini > hoy ? r.ini : hoy
+    }).then(function (t) { if (t) mensaje('Pedido al agente'); })
+      .catch(function (err) { b.disabled = false; mensaje(textoError(err), true); });
   }
 
   function render() {
     if (!cargado) return;
     var vis = tareas.filter(function (t) { return pasa(t, false); });
     var html = '';
-    if (!tareas.length) {
+    var semana = vista.modo === 'semana';
+    $('filtros-lista').hidden = semana;
+    document.querySelectorAll('[data-modo]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.modo === vista.modo)); });
+    if (semana) {
+      html = '<div class="semana-panel">' + htmlSemana() + '</div>';
+    } else if (!tareas.length) {
       html = '<div class="empty"><b>Aún no hay tareas.</b> Escribe la primera arriba, o pídesela a Claude en el ordenador con <b>/tarea</b>.</div>';
     } else {
       GRUPOS.forEach(function (g) {
@@ -351,6 +560,7 @@
       if (!html) html = '<div class="empty">No hay tareas con estos filtros.</div>';
     }
     $('lista').innerHTML = html;
+    pintarAgente();
 
     var abiertas = tareas.filter(function (t) { return t.estado !== 'hecha'; });
     var c = function (g) { return abiertas.filter(function (t) { return grupo(t) === g; }).length; };
@@ -388,16 +598,29 @@
     $('f-hechas').setAttribute('aria-pressed', String(vista.hechas));
   }
 
-  function guardarVista() { escribir('senda-filtros', JSON.stringify({ quien: vista.quien, hechas: vista.hechas })); }
+  function guardarVista() { escribir('senda-filtros', JSON.stringify({ quien: vista.quien, hechas: vista.hechas, modo: vista.modo })); }
 
   $('pantalla-app').addEventListener('click', function (e) {
     var b = e.target.closest('button'); if (!b) return;
     if (b.closest('.filters')) {
-      if (b.hasAttribute('data-quien')) { vista.quien = b.dataset.quien; guardarVista(); render(); }
+      if (b.hasAttribute('data-modo')) { vista.modo = b.dataset.modo; guardarVista(); render(); }
+      else if (b.hasAttribute('data-quien')) { vista.quien = b.dataset.quien; guardarVista(); render(); }
       else if (b.hasAttribute('data-hechas')) { vista.hechas = !vista.hechas; guardarVista(); render(); }
       return;
     }
-    if (b.hasAttribute('data-area')) { vista.area = vista.area === b.dataset.area ? '' : b.dataset.area; render(); return; }
+    if (b.hasAttribute('data-sem')) { vista.sem = +b.dataset.sem; render(); return; }
+    if (b.id === 's-pedir') { pedirResumen(b); return; }
+    if (b.id === 's-copiar') {
+      copiar(textoSemana()).then(function () { mensajeSemana('Copiado'); }, function () { mensajeSemana('No se ha podido copiar'); });
+      return;
+    }
+    if (b.hasAttribute('data-area')) { vista.area = vista.area === b.dataset.area ? '' : b.dataset.area; vista.modo = 'lista'; guardarVista(); render(); return; }
+    if (b.id === 'ver-agente') { vista.quien = 'agente'; vista.area = ''; vista.modo = 'lista'; guardarVista(); render(); $('lista').scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+    if (b.hasAttribute('data-otra')) {
+      b.disabled = true;
+      guardarRemoto({ id: b.dataset.otra, agente_estado: 'cola' }).catch(function (err) { b.disabled = false; mensaje(textoError(err), true); });
+      return;
+    }
     if (b.hasAttribute('data-editar')) { editar(b.dataset.editar); return; }
     if (b.hasAttribute('data-borrar')) {
       var id = b.dataset.borrar;
@@ -413,6 +636,11 @@
       }, function (err) { pendientes--; tareas = copia; render(); mensaje(textoError(err), true); });
     }
   });
+
+  $('lista').addEventListener('toggle', function (e) {
+    var d = e.target; if (!d.dataset || !d.dataset.res || !d.isConnected) return;
+    if (d.open) abiertos[d.dataset.res] = true; else delete abiertos[d.dataset.res];
+  }, true);
 
   $('lista').addEventListener('change', function (e) {
     var c = e.target.closest('[data-hecha]'); if (!c) return;

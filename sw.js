@@ -1,8 +1,8 @@
 /* Service worker: permite instalar la app y abrirla aunque falle la conexión.
    Siempre intenta la red primero para tener la última versión; los datos de Supabase nunca se guardan en caché. */
 // Al cambiar la app, sube este número y el ?v= de index.html.
-var CACHE = 'senda-v4';
-var ARCHIVOS = ['./', 'index.html', 'app.js?v=4', 'config.js?v=4', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
+var CACHE = 'senda-v5';
+var ARCHIVOS = ['./', 'index.html', 'app.js?v=5', 'config.js?v=5', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(ARCHIVOS); }).then(function () { return self.skipWaiting(); }));

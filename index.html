@@ -201,7 +201,8 @@ aside h3 { color: var(--accent); }
 .area[class*="cc"][aria-pressed="true"] { box-shadow: inset 3px 0 0 var(--cc); }
 @media (max-width: 480px) {
   header { padding: 20px; }
-  .stats { display: grid; grid-template-columns: 1fr 1fr; width: 100%; gap: 8px; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); width: 100%; gap: 8px; }
+  .stat { min-width: 0; }
 }
 
 /* ---------- Agente ---------- */
@@ -377,7 +378,7 @@ section.s-otros h2 { color: var(--accent); }
   </footer>
 </div>
 
-<script src="config.js?v=4"></script>
-<script src="app.js?v=4"></script>
+<script src="config.js?v=5"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>

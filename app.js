@@ -220,7 +220,7 @@
     if (form.para) dest.push('<b>' + esc(form.para) + '</b>');
     var para = dest.length ? dest.join(' y ') + (form.monitor ? ' con <b>' + esc(form.monitor) + '</b>' : '')
       : form.monitor ? '<b>' + esc(form.monitor) + '</b>' : '<b>sin decidir</b> (queda como idea)';
-    var quien = form.quien === 'agente' ? 'la prepara <b>el agente</b> (la mira cada hora si el PC está encendido)' : 'la hace <b>una persona</b>';
+    var quien = form.quien === 'agente' ? 'la prepara <b>el agente</b> (la mira cada hora, de 8 a 22 h)' : 'la hace <b>una persona</b>';
     var f = $('fecha').value ? ' · <b>' + fFecha($('fecha').value) + '</b>' : '';
     $('resumen').innerHTML = (editando ? 'Editando · ' : '') + 'Para ' + para + ' · ' + quien + f;
   }
@@ -337,7 +337,7 @@
     if (revisar) l1.push(revisar + ' para revisar');
     if (esperan) l1.push(esperan + ' en marcha');
     if (!l1.length) l1.push('Agente: nada pendiente');
-    if (agenteVisto) l2 = 'Última revisión del agente: ' + desdeHace(agenteVisto) + (parado ? '. Abre Claude en el PC.' : '');
+    if (agenteVisto) l2 = 'Última revisión del agente: ' + desdeHace(agenteVisto) + (parado ? '. Revisa la tarea programada en claude.ai/code.' : '');
     else l2 = 'El agente todavía no ha hecho ninguna revisión.';
     var b = $('agente-bar');
     b.classList.toggle('mal', grave);
@@ -475,7 +475,7 @@
       html += '<p><b>Resumen del agente</b> ' + pillAgente(p) + '</p>';
       if (p.agente_estado === 'revisar' && p.resultado) html += '<div class="s-res">' + esc(p.resultado) + '</div>';
       else if (p.resultado) html += bloqueResultado(p);
-      else html += '<p class="s-nota">Lo preparará en la próxima revisión (cada hora, con el PC encendido).</p>';
+      else html += '<p class="s-nota">Lo preparará en la próxima revisión (cada hora, de 8 a 22 h).</p>';
       html += '<p class="s-nota">Cuando lo hayas leído, márcalo como hecho desde la lista de tareas.</p>';
     }
     html += '</div>';

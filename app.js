@@ -568,8 +568,7 @@
     $('stats').innerHTML =
       '<div class="stat"><b>' + abiertas.length + '</b><span>abiertas</span></div>' +
       '<div class="stat' + (venc ? ' warn' : '') + '"><b>' + venc + '</b><span>vencidas</span></div>' +
-      '<div class="stat"><b>' + c('semana') + '</b><span>esta semana</span></div>' +
-      '<div class="stat"><b>' + c('ideas') + '</b><span>ideas</span></div>';
+      '<div class="stat"><b>' + c('semana') + '</b><span>esta semana</span></div>';
 
     var cuenta = {};
     abiertas.forEach(function (t) {

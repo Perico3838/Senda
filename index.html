@@ -291,6 +291,20 @@ section.s-otros h2 { color: var(--accent); }
 .conv-botones { display: flex; gap: 14px; }
 .conv-item:hover .del, .conv-item .del:focus-visible { opacity: 1; }
 .pill.barata { background: var(--accent-soft); color: var(--ok); margin-left: 6px; }
+.conv-botones { align-items: center; flex-wrap: wrap; margin-top: 4px; }
+.seg { font: 500 12px/1 var(--sans); padding: 5px 9px; border-radius: 999px; border: 1px solid var(--line); background: none;
+  color: var(--muted); cursor: pointer; }
+.seg.sin_contactar { border-style: dashed; color: var(--fg); }
+.seg.esperando { background: var(--accent-soft); border-color: transparent; color: var(--accent); }
+.seg.esperando.tarde { background: var(--warn-soft); color: var(--warn); }
+.seg.respondido { color: var(--ok); border-color: transparent; padding-left: 0; }
+.conv-pend { font-size: 13.5px; color: var(--muted); margin: -14px 0 22px; padding: 0 2px; }
+.conv-pend:empty { display: none; }
+.conv-pend b { color: var(--fg); }
+.conv-pend .tarde { color: var(--warn); font-weight: 500; }
+.badge { display: inline-block; min-width: 18px; margin-left: 6px; padding: 2px 5px; border-radius: 999px; background: var(--warn);
+  color: #fff; font: 600 11px/14px var(--sans); text-align: center; }
+.badge[hidden] { display: none; }
 section.conv-sec h2 { color: #a0522d; }
 section.conv-sec.s-otros h2 { color: var(--accent); }
 @media (max-width: 560px) {
@@ -384,7 +398,7 @@ section.conv-sec.s-otros h2 { color: var(--accent); }
     <span class="modo" role="group" aria-label="Vista">
       <button class="chip" id="m-lista" data-modo="lista" aria-pressed="true">Tareas</button>
       <button class="chip" id="m-semana" data-modo="semana" aria-pressed="false">Mi semana</button>
-      <button class="chip" id="m-conv" data-modo="conv" aria-pressed="false">Convivencia</button>
+      <button class="chip" id="m-conv" data-modo="conv" aria-pressed="false">Convivencia<span class="badge" id="conv-badge" hidden></span></button>
     </span>
     <span class="row" id="filtros-lista">
       <span class="sep" aria-hidden="true"></span>
@@ -419,7 +433,7 @@ section.conv-sec.s-otros h2 { color: var(--accent); }
   </footer>
 </div>
 
-<script src="config.js?v=7"></script>
-<script src="app.js?v=7"></script>
+<script src="config.js?v=8"></script>
+<script src="app.js?v=8"></script>
 </body>
 </html>

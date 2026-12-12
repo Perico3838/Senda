@@ -128,12 +128,15 @@
       guardarPres: function (x) {
         var l = cargarPres(), r;
         var limpio = function (o) { if (o.precio === '') o.precio = null; if (o.buses === '') o.buses = null; return o; };
+        var ahora = new Date().toISOString();
         if (!x.id) {
-          r = limpio(Object.assign({ id: uid(), actividad: 'Convivencia', precio: null, buses: null, notas: '', elegida: false, creada: new Date().toISOString() }, x));
+          r = limpio(Object.assign({ id: uid(), actividad: 'Convivencia', precio: null, buses: null, notas: '', elegida: false, creada: ahora, estado_desde: ahora }, x));
+          if (!r.estado) r.estado = r.precio == null ? 'esperando' : 'respondido';
           l.push(r);
         } else {
           r = l.filter(function (p) { return p.id === x.id; })[0];
           if (!r) return Promise.resolve({ ok: false, error: 'no_existe' });
+          if (x.estado && x.estado !== r.estado) r.estado_desde = ahora;
           limpio(Object.assign(r, x));
         }
         escribir(KEY_PRES, JSON.stringify(l));
@@ -183,7 +186,7 @@
     tareas = (res.tareas || []).map(function (t) { var o = Object.assign({}, t); o.fecha_limite = o.fecha_limite || ''; return o; });
     var f = hoyISO() + agenteVisto + sinEstados + JSON.stringify(tareas);
     if (!cargado || f !== firma) { firma = f; cargado = true; render(); }
-    if (vista.modo === 'conv') cargarPresupuestos();
+    cargarPresupuestos(); // también fuera de la vista, para el aviso del botón «Convivencia»
     var d = new Date();
     $('estado-sync').textContent = DEMO ? 'Modo demostración: los datos solo se guardan en este navegador.' :
       'Sincronizado a las ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
@@ -579,6 +582,22 @@
     var n = Number(t);
     return n < 1e8 ? n : null;
   }
+  // Seguimiento: por contactar → esperando respuesta → ha respondido. A los DIAS_RECLAMAR días sin respuesta, avisa.
+  var ESTADOS = ['sin_contactar', 'esperando', 'respondido'], DIAS_RECLAMAR = 4;
+  function estadoDe(p) { return ESTADOS.indexOf(p.estado) >= 0 ? p.estado : (p.precio == null ? 'esperando' : 'respondido'); }
+  function diasEsperando(p) {
+    var d = new Date(p.estado_desde || p.creada || Date.now()); if (isNaN(d)) return 0;
+    var a = new Date(); a.setHours(0, 0, 0, 0); d.setHours(0, 0, 0, 0);
+    return Math.max(0, Math.round((a - d) / 86400000));
+  }
+  function porReclamar(p) { return estadoDe(p) === 'esperando' && diasEsperando(p) >= DIAS_RECLAMAR; }
+  function chipEstado(p) {
+    var e = estadoDe(p), n = diasEsperando(p), txt, cls = e;
+    if (e === 'sin_contactar') txt = 'Por contactar';
+    else if (e === 'respondido') txt = 'Ha respondido';
+    else { txt = 'Esperando respuesta · ' + (n === 0 ? 'hoy' : n === 1 ? '1 día' : n + ' días'); if (n >= DIAS_RECLAMAR) { cls += ' tarde'; txt += ' · reclamar'; } }
+    return '<button type="button" class="seg ' + cls + '" id="es-' + esc(p.id) + '" data-pres-estado="' + esc(p.id) + '" title="Toca para cambiar el estado">' + txt + '</button>';
+  }
   function presDe(tipo) {
     return pres.filter(function (p) { return p.tipo === tipo && (p.actividad || ACT) === ACT; })
       .sort(function (a, b) { return (a.precio == null) - (b.precio == null) || (a.precio || 0) - (b.precio || 0) || String(a.creada || '').localeCompare(String(b.creada || '')); });
@@ -599,6 +618,7 @@
     return '<div class="conv-panel" id="conv-panel">' +
       '<div class="s-cab"><div><p class="eyebrow">Convivencia · febrero</p><h2 class="s-titulo">Casas y autobuses</h2></div></div>' +
       '<div class="conv-total" id="conv-total"></div>' +
+      '<div class="conv-pend" id="conv-pend"></div>' +
       '<p class="msg err conv-error" id="conv-error" role="status"></p>' +
       '<section class="conv-sec"><h2>Casas <span class="n" id="conv-n-casa">0</span></h2>' + formConv('casa') + '<div id="conv-l-casa"></div></section>' +
       '<section class="conv-sec"><h2>Autobuses <span class="n" id="conv-n-bus">0</span></h2>' + formConv('bus') + '<div id="conv-l-bus"></div></section>' +
@@ -615,7 +635,7 @@
       '<span class="conv-precio">' + euros(p.precio) + '</span>' +
       (det ? '<span class="conv-det">' + esc(det) + '</span>' : '') +
       (p.notas ? '<p class="conv-nota">' + esc(p.notas) + '</p>' : '') +
-      '<span class="conv-botones"><button type="button" class="del" id="pe-' + id + '" data-pres-editar="' + id + '">Editar</button>' +
+      '<span class="conv-botones">' + chipEstado(p) + '<button type="button" class="del" id="pe-' + id + '" data-pres-editar="' + id + '">Editar</button>' +
       '<button type="button" class="del' + (conf ? ' confirm' : '') + '" id="pb-' + id + '" data-pres-borrar="' + id + '">' + (conf ? '¿Borrar? Sí' : 'Borrar') + '</button></span></div>';
   }
 
@@ -631,7 +651,26 @@
 
   // Solo cambia el contenido si es distinto, para no perder el foco ni los clics a medias.
   function poner(id, html) { var e = $(id); if (e && e.innerHTML !== html && e.dataset.html !== html) { e.innerHTML = html; e.dataset.html = html; } }
+  function textoPendientes() {
+    var l = pres.filter(function (p) { return (p.actividad || ACT) === ACT; });
+    var sin = l.filter(function (p) { return estadoDe(p) === 'sin_contactar'; }).length;
+    var esp = l.filter(function (p) { return estadoDe(p) === 'esperando'; }).length;
+    var tarde = l.filter(porReclamar).length;
+    if (!sin && !esp) return '';
+    var partes = [];
+    if (sin) partes.push('<b>' + sin + '</b> por contactar');
+    if (esp) partes.push('<b>' + esp + '</b> esperando respuesta' + (tarde ? ' <span class="tarde">(' + tarde + ' desde hace ' + DIAS_RECLAMAR + ' días o más: reclama)</span>' : ''));
+    return partes.join(' · ');
+  }
+  // Número en el botón «Convivencia»: lo que hay que hacer (por contactar o por reclamar).
+  function pintarAviso() {
+    var b = $('conv-badge'); if (!b) return;
+    var n = pres.filter(function (p) { return (p.actividad || ACT) === ACT && (estadoDe(p) === 'sin_contactar' || porReclamar(p)); }).length;
+    b.textContent = n; b.hidden = !n;
+    b.title = n ? n + (n === 1 ? ' presupuesto por contactar o reclamar' : ' presupuestos por contactar o reclamar') : '';
+  }
   function pintarConv() {
+    pintarAviso();
     if (!$('conv-panel')) return;
     ['casa', 'bus'].forEach(function (tipo) {
       var l = presDe(tipo), f = $('conv-f-' + tipo);
@@ -645,6 +684,7 @@
     });
     $('conv-error').textContent = presError;
     poner('conv-total', textoTotal());
+    poner('conv-pend', textoPendientes());
     var ts = tareas.filter(function (t) { return t.estado !== 'hecha' && areasDe(t).indexOf(ACT) >= 0; })
       .sort(function (a, b) { return (a.fecha_limite || '9999').localeCompare(b.fecha_limite || '9999'); });
     poner('conv-tareas', ts.length ? '<h2>Tareas de la convivencia <span class="n">' + ts.length + '</span></h2>' + ts.map(function (t) { return itemSemana(t, true); }).join('') : '');
@@ -704,6 +744,13 @@
     Promise.all(cambios.map(guardarPres)).then(pintarConv, errorPres);
   }
 
+  function cambiarEstado(id) {
+    var p = pres.filter(function (x) { return x.id === id; })[0]; if (!p) return;
+    var sig = ESTADOS[(ESTADOS.indexOf(estadoDe(p)) + 1) % ESTADOS.length];
+    presError = '';
+    guardarPres({ id: id, estado: sig }).then(pintarConv, errorPres);
+  }
+
   function borrarPres(id) {
     var p = pres.filter(function (x) { return x.id === id; })[0]; if (!p) return;
     if (borrandoPres !== id) {
@@ -737,7 +784,12 @@
       if (nb && !/^\d{1,2}$/.test(nb)) { presError = 'El número de buses tiene que ser un número entero.'; pintarConv(); el.buses.focus(); return; }
       datos.buses = nb ? +nb : '';
     }
-    if (presEdit[tipo]) datos.id = presEdit[tipo];
+    if (presEdit[tipo]) {
+      datos.id = presEdit[tipo];
+      // Si por fin llega el precio, se da por respondido.
+      var antes = pres.filter(function (x) { return x.id === datos.id; })[0];
+      if (antes && antes.precio == null && precio !== '' && estadoDe(antes) !== 'respondido') datos.estado = 'respondido';
+    }
     var btn = f.querySelector('[type=submit]');
     btn.disabled = true; presError = '';
     guardarPres(datos).then(function (p) {
@@ -753,6 +805,7 @@
     var html = '';
     var semana = vista.modo === 'semana', conv = vista.modo === 'conv';
     $('filtros-lista').hidden = semana || conv;
+    pintarAviso();
     document.querySelectorAll('[data-modo]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.modo === vista.modo)); });
     if (conv) {
       // El formulario no se vuelve a pintar para no borrar lo que se está escribiendo.
@@ -822,6 +875,7 @@
       return;
     }
     if (b.hasAttribute('data-sem')) { vista.sem = +b.dataset.sem; render(); return; }
+    if (b.hasAttribute('data-pres-estado')) { cambiarEstado(b.dataset.presEstado); return; }
     if (b.hasAttribute('data-pres-elegir')) { elegirPres(b.dataset.presElegir); return; }
     if (b.hasAttribute('data-pres-editar')) { editarPres(b.dataset.presEditar); return; }
     if (b.hasAttribute('data-pres-borrar')) { borrarPres(b.dataset.presBorrar); return; }

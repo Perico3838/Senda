@@ -258,6 +258,46 @@ section.s-revisar h2, section.s-agente-sem h2 { color: var(--agent); }
 section.s-otros h2 { color: var(--accent); }
 @media (max-width: 480px) { .s-item { grid-template-columns: minmax(0, 1fr); } .s-who { white-space: normal; }
   .s-item .date, .s-item .title, .s-item .s-who, .s-item .s-aviso { grid-column: 1; } }
+
+/* ---------- Convivencia: casas y autobuses ---------- */
+.modo { flex-wrap: wrap; }
+.conv-panel { display: flex; flex-direction: column; }
+.conv-total { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: baseline; justify-content: space-between; margin-bottom: 24px;
+  padding: 14px 16px; border-radius: 10px; background: var(--accent-soft); font-size: 14px; }
+.conv-total .s-nota { margin: 0; }
+.conv-suma { font: 600 18px var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sep-mas { margin: 0 10px; color: var(--muted); }
+.conv-error:empty { display: none; }
+.conv-error { margin: -12px 0 16px; }
+.conv-form { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 2fr) auto; gap: 8px; align-items: center;
+  padding: 12px; margin-bottom: 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; border-top: 3px solid var(--cc, #a0522d); }
+.conv-form.bus { grid-template-columns: minmax(0, 2fr) minmax(0, .8fr) minmax(0, 1fr) minmax(0, 2fr) auto; }
+.conv-form.editing { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.conv-form input { font: 400 14px var(--sans); color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 8px;
+  padding: 9px 10px; min-width: 0; width: 100%; }
+.conv-form input::placeholder { color: var(--muted); }
+.conv-acc { display: flex; gap: 4px; justify-content: flex-end; }
+.conv-acc .primary, .conv-acc .ghost { padding: 10px 14px; }
+.conv-item { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 2px 12px; align-items: baseline; padding: 10px 14px;
+  margin-bottom: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+.conv-item.elegida { border-color: var(--orange); box-shadow: inset 4px 0 0 var(--orange); }
+.conv-item.editing { background: var(--accent-soft); }
+.estrella { background: none; border: 0; padding: 0; font-size: 18px; line-height: 1; color: var(--muted); cursor: pointer; align-self: center; }
+.estrella[aria-pressed="true"] { color: var(--orange); }
+.conv-nombre { font-weight: 500; min-width: 0; overflow-wrap: anywhere; }
+.conv-precio { font: 500 15px var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.conv-det, .conv-nota, .conv-botones { grid-column: 2 / 4; font-size: 13px; color: var(--muted); margin: 0; }
+.conv-nota { white-space: pre-line; overflow-wrap: anywhere; }
+.conv-botones { display: flex; gap: 14px; }
+.conv-item:hover .del, .conv-item .del:focus-visible { opacity: 1; }
+.pill.barata { background: var(--accent-soft); color: var(--ok); margin-left: 6px; }
+section.conv-sec h2 { color: #a0522d; }
+section.conv-sec.s-otros h2 { color: var(--accent); }
+@media (max-width: 560px) {
+  .conv-form, .conv-form.bus { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .conv-form .c-nombre, .conv-form .c-notas, .conv-acc { grid-column: 1 / -1; }
+  .conv-form:not(.bus) .c-precio { grid-column: 1 / -1; }
+}
 </style>
 </head>
 <body>
@@ -344,6 +384,7 @@ section.s-otros h2 { color: var(--accent); }
     <span class="modo" role="group" aria-label="Vista">
       <button class="chip" id="m-lista" data-modo="lista" aria-pressed="true">Tareas</button>
       <button class="chip" id="m-semana" data-modo="semana" aria-pressed="false">Mi semana</button>
+      <button class="chip" id="m-conv" data-modo="conv" aria-pressed="false">Convivencia</button>
     </span>
     <span class="row" id="filtros-lista">
       <span class="sep" aria-hidden="true"></span>
@@ -378,7 +419,7 @@ section.s-otros h2 { color: var(--accent); }
   </footer>
 </div>
 
-<script src="config.js?v=6"></script>
-<script src="app.js?v=6"></script>
+<script src="config.js?v=7"></script>
+<script src="app.js?v=7"></script>
 </body>
 </html>
